@@ -1,11 +1,6 @@
 package com.example.springbootkafkaexample.entity;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import lombok.AccessLevel;
+import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -13,13 +8,15 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.sql.Timestamp;
+import java.util.Set;
 
-@Entity
 @Getter
 @Setter
 @Builder
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@NoArgsConstructor()
 @AllArgsConstructor
+@Entity(name = "wishlist")
+@Table(schema = "wishlist_owner")
 public class WishlistEntity {
 
     @Id
@@ -56,4 +53,6 @@ public class WishlistEntity {
     @Column(name = "lst_updt_ts")
     private Timestamp lastUpdatedTimestamp;
 
+    @OneToMany(fetch = FetchType.LAZY, cascade = CascadeType.ALL, mappedBy = "wishlist", orphanRemoval = true)
+    private Set<WishlistItemEntity> items;
 }
