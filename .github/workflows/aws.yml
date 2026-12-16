@@ -37,7 +37,7 @@ jobs:
           cache: maven
 
       - name: Build and test
-        run: ./mvnw --batch-mode --no-transfer-progress verify -Drevision="$APP_VERSION"
+        run: mvn --batch-mode --no-transfer-progress verify -Drevision="$APP_VERSION"
 
       - name: Validate deployment configuration
         run: |
