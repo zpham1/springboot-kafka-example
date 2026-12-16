@@ -10,7 +10,7 @@
     </parent>
     <groupId>com.example</groupId>
     <artifactId>springboot-kafka-example</artifactId>
-    <version>0.0.1-SNAPSHOT</version>
+    <version>${revision}</version>
     <name>springboot-kafka-example</name>
     <description>springboot-kafka-example</description>
     <url/>
@@ -28,6 +28,7 @@
     </scm>
     <properties>
         <java.version>25</java.version>
+        <revision>0.0.1-SNAPSHOT</revision>
     </properties>
     <dependencies>
         <dependency>
@@ -76,6 +77,13 @@
             <optional>true</optional>
         </dependency>
     </dependencies>
+    <distributionManagement>
+        <repository>
+            <id>github</id>
+            <name>GitHub Packages</name>
+            <url>https://maven.pkg.github.com/zpham1/springboot-kafka-example</url>
+        </repository>
+    </distributionManagement>
     <build>
         <plugins>
             <plugin>
