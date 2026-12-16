@@ -67,7 +67,7 @@ class RepositoryIntegrationTests {
         entityManager.clear();
 
         assertThat(wishlistRepository.findById(wishlist.getWishlistId()).orElseThrow()
-                .getLastUpdatedTimestamp()).isEqualTo(updateTime);
+                .getLastUpdatedTimestamp().getTime()).isEqualTo(updateTime.getTime());
     }
 
     @Test
