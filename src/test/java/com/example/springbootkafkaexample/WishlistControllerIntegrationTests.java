@@ -7,6 +7,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
 
@@ -15,15 +16,74 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@Transactional
 class WishlistControllerIntegrationTests {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Test
+    void exposesHealthEndpoint() throws Exception {
+        mockMvc.perform(get("/api/wishlists/health"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("Readiness probe received. Service is up and running."));
+    }
+
+    @Test
+    void rejectsInvalidCreatesAndReturnsNotFoundForMissingResources() throws Exception {
+        mockMvc.perform(post("/api/wishlists")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerId": " ",
+                                  "wishlistName": "Invalid",
+                                  "createChannel": "test"
+                                }
+                                """))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/wishlists/missing"))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(put("/api/wishlists/missing")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerId": "customer",
+                                  "wishlistName": "Missing",
+                                  "updatedChannel": "test"
+                                }
+                                """))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(get("/api/wishlists/missing/items"))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(put("/api/wishlists/items/missing")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "itemNotes": "Missing item",
+                                  "updatedChannel": "test"
+                                }
+                                """))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(get("/api/wishlists/items/missing"))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(delete("/api/wishlists/missing"))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(delete("/api/wishlists/items/missing"))
+                .andExpect(status().isNotFound());
+    }
 
     @Test
     void performsCrudForWishlistAndItems() throws Exception {
@@ -44,9 +104,23 @@ class WishlistControllerIntegrationTests {
                 .getHeader(HttpHeaders.LOCATION);
         String wishlistPath = URI.create(wishlistLocation).getPath();
 
+        mockMvc.perform(post(wishlistPath + "/items")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "itemSourceId": "invalid-item",
+                                  "createChannel": " "
+                                }
+                                """))
+                .andExpect(status().isBadRequest());
+
         mockMvc.perform(get(wishlistPath))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.wishlistName").value("Weekend plans"));
+
+        mockMvc.perform(get(wishlistPath + "/items"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
 
         mockMvc.perform(put(wishlistPath)
                         .contentType(MediaType.APPLICATION_JSON)

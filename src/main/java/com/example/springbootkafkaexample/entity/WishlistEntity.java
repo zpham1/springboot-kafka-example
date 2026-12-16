@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.sql.Timestamp;
+import java.util.HashSet;
 import java.util.Set;
 
 @Getter
@@ -54,5 +55,6 @@ public class WishlistEntity {
     private Timestamp lastUpdatedTimestamp;
 
     @OneToMany(fetch = FetchType.LAZY, cascade = CascadeType.ALL, mappedBy = "wishlist", orphanRemoval = true)
-    private Set<WishlistItemEntity> items;
+    @Builder.Default
+    private Set<WishlistItemEntity> items = new HashSet<>();
 }

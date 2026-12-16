@@ -14,6 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 
@@ -51,14 +52,20 @@ public class WishlistItemServiceImpl implements WishlistItemService {
                 .lastUpdatedTimestamp(request.updatedChannel() == null ? null : Timestamp.from(now))
                 .build();
 
-        return WishlistDtoMapper.toResponse(wishlistItemRepository.save(item));
+        WishlistItemEntity savedItem = wishlistItemRepository.save(item);
+        if (wishlist.getItems() == null) {
+            wishlist.setItems(new HashSet<>());
+        }
+        wishlist.getItems().add(savedItem);
+
+        return WishlistDtoMapper.toResponse(savedItem);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<WishlistItemResponse> getAll(String wishlistId) {
         WishlistEntity wishlist = findWishlist(wishlistId);
-        return wishlist.getItems().stream()
+        return (wishlist.getItems() == null ? List.<WishlistItemEntity>of() : wishlist.getItems()).stream()
                 .map(WishlistDtoMapper::toResponse)
                 .toList();
     }

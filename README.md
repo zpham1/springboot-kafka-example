@@ -93,7 +93,7 @@ Kafka-related dependencies are included, but this project does not currently set
 
 ## Tests
 
-The test suite includes application-context, repository, and wishlist API CRUD coverage:
+The test suite covers service and mapper unit behavior, repository queries, application startup, and wishlist API integration behavior:
 
 ```bash
 ./mvnw test
