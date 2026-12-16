@@ -12,7 +12,7 @@ import java.sql.Timestamp;
 @AllArgsConstructor
 @Entity(name = "wishlist_item_aud")
 @Table(schema = "wishlist_owner")
-public class WishlistAuditTrailEntity {
+public class WishlistItemAuditTrailEntity {
     @Id
     @Column(name = "wishlist_item_aud_id", unique = true, nullable = false)
     private Integer wishlistItemAuditId;
