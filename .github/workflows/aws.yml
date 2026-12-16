@@ -7,23 +7,13 @@ on:
 
 permissions:
   contents: read
-  id-token: write
-
-concurrency:
-  group: ec2-deploy-production
-  cancel-in-progress: true
 
 jobs:
-  deploy:
-    name: Build and deploy
+  build:
+    name: Run tests and build package
     runs-on: ubuntu-latest
-    environment: production
     env:
-      AWS_REGION: us-west-2
-      EC2_INSTANCE_ID: i-0f0fe830565a67c95
       APP_VERSION: 0.0.1-${{ github.sha }}
-      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
-      S3_BUCKET: ${{ vars.DEPLOYMENT_S3_BUCKET }}
 
     steps:
       - name: Check out source
@@ -36,8 +26,51 @@ jobs:
           java-version: "25"
           cache: maven
 
-      - name: Build and test
-        run: mvn --batch-mode --no-transfer-progress verify -Drevision="$APP_VERSION"
+      - name: Run unit and integration tests and verify package
+        run: mvn --batch-mode --no-transfer-progress clean verify -Drevision="$APP_VERSION"
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maven-test-reports-${{ github.run_id }}
+          path: target/surefire-reports/*.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload application package
+        uses: actions/upload-artifact@v4
+        with:
+          name: application-package
+          path: target/springboot-kafka-example-${{ env.APP_VERSION }}.jar
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    name: Deploy to production EC2
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: ec2-deploy-production
+      cancel-in-progress: true
+    env:
+      AWS_REGION: us-west-2
+      EC2_INSTANCE_ID: i-0f0fe830565a67c95
+      APP_VERSION: 0.0.1-${{ github.sha }}
+      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+      S3_BUCKET: ${{ vars.DEPLOYMENT_S3_BUCKET }}
+
+    steps:
+      - name: Download verified application package
+        uses: actions/download-artifact@v4
+        with:
+          name: application-package
+          path: target
 
       - name: Validate deployment configuration
         run: |
