@@ -35,8 +35,17 @@ jobs:
           java-version: '25'
           cache: maven
 
-      - name: Build and test
-        run: mvn --batch-mode --no-transfer-progress verify -Drevision="$RELEASE_VERSION"
+      - name: Run unit and integration tests and verify package
+        run: mvn --batch-mode --no-transfer-progress clean verify -Drevision="$RELEASE_VERSION"
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maven-test-reports-${{ github.run_id }}
+          path: target/surefire-reports/*.xml
+          if-no-files-found: ignore
+          retention-days: 7
 
   publish:
     if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'

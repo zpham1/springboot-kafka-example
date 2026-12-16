@@ -1,8 +1,6 @@
 # Spring Boot Kafka Example
 
-A Java and Spring Boot application scaffold with dependencies for Kafka messaging, REST-style web applications, and SOAP web services.
-
-> **Current status:** The application currently only starts the Spring Boot application context. It does not yet define HTTP endpoints, Kafka producers or consumers, SOAP services, or Kafka broker configuration.
+A Java and Spring Boot application with REST APIs for wishlists and wishlist items, JPA persistence, and dependencies for Kafka messaging and SOAP web services.
 
 ## Requirements
 
@@ -17,7 +15,37 @@ Start the application with:
 ./mvnw spring-boot:run
 ```
 
-The embedded web server uses port `8080` by default. Since no controllers or web services are implemented yet, the application does not currently expose an application endpoint.
+The embedded web server uses port `8080` by default. Wishlist endpoints are available under `/api/wishlists`.
+
+## Wishlist API
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `POST` | `/api/wishlists` | Create a wishlist |
+| `GET` | `/api/wishlists` | List wishlists |
+| `GET` | `/api/wishlists/{wishlistId}` | Get a wishlist |
+| `PUT` | `/api/wishlists/{wishlistId}` | Update a wishlist |
+| `DELETE` | `/api/wishlists/{wishlistId}` | Delete a wishlist (returns `200` and a success message) |
+| `POST` | `/api/wishlists/{wishlistId}/items` | Add an item |
+| `GET` | `/api/wishlists/{wishlistId}/items` | List items |
+| `GET` | `/api/wishlists/items/{itemId}` | Get an item |
+| `PUT` | `/api/wishlists/items/{itemId}` | Update an item |
+| `DELETE` | `/api/wishlists/items/{itemId}` | Delete an item (returns `200` and a success message) |
+
+For example, create a wishlist with:
+
+```bash
+curl -X POST http://localhost:8080/api/wishlists \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "customerId": "customer-123",
+    "wishlistName": "Birthday ideas",
+    "wishlistDescription": "Gift ideas",
+    "createChannel": "web"
+  }'
+```
+
+The create response includes the generated `wishlistId` and a `Location` header. Use that ID in the item routes. Item request fields include `itemSourceId`, `itemLOB`, `itemSourceCode`, `itemNotes`, and `createChannel`. Updates use `PUT` with the applicable request fields.
 
 To build a package:
 
@@ -43,33 +71,29 @@ spring.application.name=springboot-kafka-example
 
 Spring Boot configuration can be overridden with command-line arguments, environment variables, or additional configuration files. For example, set `SERVER_PORT` to change the embedded server port.
 
-Kafka-related dependencies are included, but this project does not currently set `spring.kafka.bootstrap-servers` or define messaging components. Configure a reachable Kafka broker and add producer or consumer code when implementing Kafka messaging.
+Wishlist data is stored in an in-memory H2 database by default and is lost when the application stops. To enable the H2 web console for local development, start the app with the `local` profile:
 
-## Project layout
-
-```text
-src/
-  main/
-    java/com/example/springbootkafkaexample/
-      SpringbootKafkaExampleApplication.java
-    resources/
-      application.properties
-  test/
-    java/com/example/springbootkafkaexample/
-      SpringbootKafkaExampleApplicationTests.java
-pom.xml
+```bash
+./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 ```
+
+Then open `http://localhost:8080/h2-console` and connect with JDBC URL `jdbc:h2:mem:wishlistdb`, username `sa`, and a blank password. The console is disabled outside the local profile; configure a persistent production database before deployment if data must survive restarts.
+
+Kafka-related dependencies are included, but this project does not currently set `spring.kafka.bootstrap-servers` or define messaging components. Configure a reachable Kafka broker and add producer or consumer code when implementing Kafka messaging.
 
 ## Dependencies
 
 - Spring Boot Kafka starter
+- Spring Data JPA starter
+- H2 in-memory database
+- Lombok
 - Spring Boot Web MVC starter
 - Spring Boot Web Services starter
 - Corresponding test starters
 
 ## Tests
 
-The current test suite verifies that the Spring application context loads:
+The test suite covers service and mapper unit behavior, repository queries, application startup, and wishlist API integration behavior:
 
 ```bash
 ./mvnw test
