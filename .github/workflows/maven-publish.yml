@@ -9,6 +9,12 @@ on:
     branches: ['**']
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Maven package version to publish (for example, 1.0.0)
+        required: true
+        type: string
 
 jobs:
   build:
@@ -16,7 +22,7 @@ jobs:
     permissions:
       contents: read
     env:
-      RELEASE_VERSION: ${{ github.event.release.tag_name || '0.0.1-SNAPSHOT' }}
+      RELEASE_VERSION: ${{ github.event.release.tag_name || inputs.version || '0.0.1-SNAPSHOT' }}
 
     steps:
       - name: Check out source
@@ -30,17 +36,17 @@ jobs:
           cache: maven
 
       - name: Build and test
-        run: ./mvnw --batch-mode --no-transfer-progress verify -Drevision="$RELEASE_VERSION"
+        run: mvn --batch-mode --no-transfer-progress verify -Drevision="$RELEASE_VERSION"
 
   publish:
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     env:
-      RELEASE_VERSION: ${{ github.event.release.tag_name }}
+      RELEASE_VERSION: ${{ github.event.release.tag_name || inputs.version }}
 
     steps:
       - name: Check out source
@@ -57,7 +63,7 @@ jobs:
           server-password: GITHUB_TOKEN
 
       - name: Publish to GitHub Packages
-        run: ./mvnw --batch-mode --no-transfer-progress deploy -Drevision="$RELEASE_VERSION"
+        run: mvn --batch-mode --no-transfer-progress deploy -Drevision="$RELEASE_VERSION"
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
