@@ -32,20 +32,27 @@ The embedded web server uses port `8080` by default. Wishlist endpoints are avai
 | `PUT` | `/api/wishlists/items/{itemId}` | Update an item |
 | `DELETE` | `/api/wishlists/items/{itemId}` | Delete an item (returns `200` and a success message) |
 
-For example, create a wishlist with:
+Every endpoint requires a `clientId` request header. For example, create a wishlist with:
 
 ```bash
 curl -X POST http://localhost:8080/api/wishlists \
+  -H 'clientId: web' \
   -H 'Content-Type: application/json' \
   -d '{
     "customerId": "customer-123",
     "wishlistName": "Birthday ideas",
-    "wishlistDescription": "Gift ideas",
-    "createChannel": "web"
+    "wishlistDescription": "Gift ideas"
   }'
 ```
 
-The create response includes the generated `wishlistId` and a `Location` header. Use that ID in the item routes. Item request fields include `itemSourceId`, `itemLOB`, `itemSourceCode`, `itemNotes`, and `createChannel`. Updates use `PUT` with the applicable request fields.
+The create response includes the generated `wishlistId` and a `Location` header. Use that ID in the item routes. Item request fields include `itemSourceId`, `itemLOB`, `itemSourceCode`, and `itemNotes`.
+
+The `clientId` header sets the create channel for create APIs and the update channel for update and delete APIs. On create, create and update channels and timestamps are initialized to the same values. For example, delete a wishlist with:
+
+```bash
+curl -X DELETE 'http://localhost:8080/api/wishlists/{wishlistId}' \
+  -H 'clientId: web'
+```
 
 To build a package:
 
@@ -79,7 +86,7 @@ Wishlist data is stored in an in-memory H2 database by default and is lost when 
 
 Then open `http://localhost:8080/h2-console` and connect with JDBC URL `jdbc:h2:mem:wishlistdb`, username `sa`, and a blank password. The console is disabled outside the local profile; configure a persistent production database before deployment if data must survive restarts.
 
-Kafka-related dependencies are included, but this project does not currently set `spring.kafka.bootstrap-servers` or define messaging components. Configure a reachable Kafka broker and add producer or consumer code when implementing Kafka messaging.
+Kafka audit events are published to and consumed from a configured Kafka broker. Configure a reachable broker with `spring.kafka.bootstrap-servers` before running the application; integration tests use an embedded broker.
 
 ## Dependencies
 

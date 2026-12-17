@@ -6,8 +6,6 @@ public record WishlistRequest(
         String wishlistDescription,
         String agentRemarks,
         String wishlistRemarks,
-        String wishlistStatus,
-        String createChannel,
-        String updatedChannel
+        String wishlistStatus
 ) {
 }

@@ -4,8 +4,6 @@ public record WishlistItemRequest(
         String itemSourceId,
         String itemLOB,
         String itemSourceCode,
-        String itemNotes,
-        String createChannel,
-        String updatedChannel
+        String itemNotes
 ) {
 }

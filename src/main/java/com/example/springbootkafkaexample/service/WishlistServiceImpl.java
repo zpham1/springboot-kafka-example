@@ -1,52 +1,42 @@
 package com.example.springbootkafkaexample.service;
 
+import com.example.springbootkafkaexample.audit.model.AuditOperationType;
+import com.example.springbootkafkaexample.audit.service.AuditService;
 import com.example.springbootkafkaexample.contract.WishlistRequest;
 import com.example.springbootkafkaexample.contract.WishlistResponse;
 import com.example.springbootkafkaexample.entity.WishlistEntity;
 import com.example.springbootkafkaexample.mapper.WishlistDtoMapper;
+import com.example.springbootkafkaexample.mapper.WishlistMapper;
 import com.example.springbootkafkaexample.repository.WishlistRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.sql.Timestamp;
-import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 
 @Service
 @Transactional
 public class WishlistServiceImpl implements WishlistService {
 
     private final WishlistRepository wishlistRepository;
+    private final AuditService auditService;
 
-    public WishlistServiceImpl(WishlistRepository wishlistRepository) {
+    public WishlistServiceImpl(WishlistRepository wishlistRepository, AuditService auditService) {
         this.wishlistRepository = wishlistRepository;
+        this.auditService = auditService;
     }
 
     @Override
-    public WishlistResponse create(WishlistRequest request) {
+    public WishlistResponse create(WishlistRequest request, String clientId) {
         requireText(request.customerId(), "customerId");
         requireText(request.wishlistName(), "wishlistName");
-        requireText(request.createChannel(), "createChannel");
+        requireText(clientId, "clientId");
 
-        Instant now = Instant.now();
-        WishlistEntity wishlist = WishlistEntity.builder()
-                .wishlistId(UUID.randomUUID().toString())
-                .customerId(request.customerId())
-                .wishlistName(request.wishlistName())
-                .wishlistDescription(request.wishlistDescription())
-                .agentRemarks(request.agentRemarks())
-                .wishlistRemarks(request.wishlistRemarks())
-                .wishlistStatus(request.wishlistStatus())
-                .createChannel(request.createChannel())
-                .updatedChannel(request.updatedChannel())
-                .createdTimestamp(Timestamp.from(now))
-                .lastUpdatedTimestamp(request.updatedChannel() == null ? null : Timestamp.from(now))
-                .build();
-
-        return WishlistDtoMapper.toResponse(wishlistRepository.save(wishlist));
+        WishlistEntity wishlist = WishlistMapper.toEntity(request, clientId);
+        WishlistEntity savedWishlist = wishlistRepository.save(wishlist);
+        auditService.processAudit(AuditOperationType.CREATE_WISHLIST, savedWishlist, null, null, null);
+        return WishlistDtoMapper.toResponse(savedWishlist);
     }
 
     @Override
@@ -64,26 +54,29 @@ public class WishlistServiceImpl implements WishlistService {
     }
 
     @Override
-    public WishlistResponse update(String wishlistId, WishlistRequest request) {
+    public WishlistResponse update(String wishlistId, WishlistRequest request, String clientId) {
         requireText(request.customerId(), "customerId");
         requireText(request.wishlistName(), "wishlistName");
+        requireText(clientId, "clientId");
 
         WishlistEntity wishlist = findWishlist(wishlistId);
-        wishlist.setCustomerId(request.customerId());
-        wishlist.setWishlistName(request.wishlistName());
-        wishlist.setWishlistDescription(request.wishlistDescription());
-        wishlist.setAgentRemarks(request.agentRemarks());
-        wishlist.setWishlistRemarks(request.wishlistRemarks());
-        wishlist.setWishlistStatus(request.wishlistStatus());
-        wishlist.setUpdatedChannel(request.updatedChannel());
-        wishlist.setLastUpdatedTimestamp(Timestamp.from(Instant.now()));
+        WishlistEntity previousWishlist = WishlistMapper.copyEntity(wishlist);
+        WishlistMapper.updateEntity(wishlist, request, clientId);
 
-        return WishlistDtoMapper.toResponse(wishlistRepository.save(wishlist));
+        WishlistEntity savedWishlist = wishlistRepository.save(wishlist);
+        auditService.processAudit(
+                AuditOperationType.UPDATE_WISHLIST, savedWishlist, null, previousWishlist, null
+        );
+        return WishlistDtoMapper.toResponse(savedWishlist);
     }
 
     @Override
-    public void delete(String wishlistId) {
-        wishlistRepository.delete(findWishlist(wishlistId));
+    public void delete(String wishlistId, String clientId) {
+        requireText(clientId, "clientId");
+        WishlistEntity wishlist = findWishlist(wishlistId);
+        WishlistMapper.markDeleted(wishlist, clientId);
+        wishlistRepository.delete(wishlist);
+        auditService.processAudit(AuditOperationType.DELETE_WISHLIST, wishlist, null, null, null);
     }
 
     private WishlistEntity findWishlist(String wishlistId) {

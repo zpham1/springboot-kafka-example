@@ -1,5 +1,7 @@
 package com.example.springbootkafkaexample.service;
 
+import com.example.springbootkafkaexample.audit.service.AuditService;
+import com.example.springbootkafkaexample.audit.model.AuditOperationType;
 import com.example.springbootkafkaexample.contract.WishlistItemRequest;
 import com.example.springbootkafkaexample.contract.WishlistItemResponse;
 import com.example.springbootkafkaexample.entity.WishlistEntity;
@@ -25,6 +27,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -37,6 +41,9 @@ class WishlistItemServiceImplTest {
     @Mock
     private WishlistItemRepository wishlistItemRepository;
 
+    @Mock
+    private AuditService auditService;
+
     @InjectMocks
     private WishlistItemServiceImpl wishlistItemService;
 
@@ -47,7 +54,7 @@ class WishlistItemServiceImplTest {
         when(wishlistItemRepository.save(any(WishlistItemEntity.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        WishlistItemResponse response = wishlistItemService.create("wishlist-1", itemRequest("web", null));
+        WishlistItemResponse response = wishlistItemService.create("wishlist-1", itemRequest(), "web");
 
         assertThat(UUID.fromString(response.itemId())).isNotNull();
         assertThat(response.wishlistId()).isEqualTo("wishlist-1");
@@ -56,18 +63,26 @@ class WishlistItemServiceImplTest {
         assertThat(response.itemSourceCode()).isEqualTo("SKU-1");
         assertThat(response.itemNotes()).isEqualTo("Note");
         assertThat(response.createChannel()).isEqualTo("web");
+        assertThat(response.updatedChannel()).isEqualTo(response.createChannel());
         assertThat(response.createdTimestamp()).isNotNull();
-        assertThat(response.lastUpdatedTimestamp()).isNull();
+        assertThat(response.lastUpdatedTimestamp()).isEqualTo(response.createdTimestamp());
         assertThat(wishlist.getItems()).hasSize(1);
+        verify(auditService).processAudit(
+                eq(AuditOperationType.ADD_ITEM),
+                any(WishlistEntity.class),
+                any(WishlistItemEntity.class),
+                isNull(),
+                isNull()
+        );
     }
 
     @Test
-    void rejectsMissingWishlistOrCreateChannel() {
+    void rejectsMissingWishlistOrClientId() {
         when(wishlistRepository.findByWishlistId("missing")).thenReturn(null);
-        assertNotFound(() -> wishlistItemService.create("missing", itemRequest("web", null)));
+        assertNotFound(() -> wishlistItemService.create("missing", itemRequest(), "web"));
 
         when(wishlistRepository.findByWishlistId("wishlist-1")).thenReturn(wishlist("wishlist-1"));
-        assertBadRequest(() -> wishlistItemService.create("wishlist-1", itemRequest(" ", null)));
+        assertBadRequest(() -> wishlistItemService.create("wishlist-1", itemRequest(), " "));
     }
 
     @Test
@@ -105,36 +120,60 @@ class WishlistItemServiceImplTest {
         when(wishlistItemRepository.save(any(WishlistItemEntity.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         WishlistItemRequest request = new WishlistItemRequest(
-                "product-2", "travel", "SKU-2", "Updated note", null, "postman"
+                "product-2", "travel", "SKU-2", "Updated note"
         );
 
-        WishlistItemResponse response = wishlistItemService.update("item-1", request);
+        WishlistItemResponse response = wishlistItemService.update("item-1", request, "postman");
 
         assertThat(response.itemSourceId()).isEqualTo("product-2");
         assertThat(response.itemLOB()).isEqualTo("travel");
         assertThat(response.itemSourceCode()).isEqualTo("SKU-2");
         assertThat(response.itemNotes()).isEqualTo("Updated note");
         assertThat(response.updatedChannel()).isEqualTo("postman");
+        assertThat(response.updatedChannel()).isNotEqualTo(item.getCreateChannel());
         assertThat(response.lastUpdatedTimestamp()).isNotNull();
+        assertThat(response.lastUpdatedTimestamp()).isNotEqualTo(item.getCreatedTimestamp().toInstant());
+        verify(auditService).processAudit(
+                eq(AuditOperationType.UPDATE_ITEM),
+                any(WishlistEntity.class),
+                any(WishlistItemEntity.class),
+                any(WishlistEntity.class),
+                any(WishlistItemEntity.class)
+        );
     }
 
     @Test
     void updateReturnsNotFoundWhenItemIsMissing() {
         when(wishlistItemRepository.findById("missing")).thenReturn(Optional.empty());
 
-        assertNotFound(() -> wishlistItemService.update("missing", itemRequest(null, "postman")));
+        assertNotFound(() -> wishlistItemService.update("missing", itemRequest(), "postman"));
+    }
+
+    @Test
+    void updateRequiresClientId() {
+        assertBadRequest(() -> wishlistItemService.update("item-1", itemRequest(), " "));
     }
 
     @Test
     void deletesItemAndRejectsMissingItem() {
-        when(wishlistItemRepository.findById("item-1"))
-                .thenReturn(Optional.of(item("item-1", wishlist("wishlist-1"))));
+        assertBadRequest(() -> wishlistItemService.delete("item-1", " "));
+        WishlistItemEntity item = item("item-1", wishlist("wishlist-1"));
+        when(wishlistItemRepository.findById("item-1")).thenReturn(Optional.of(item));
         when(wishlistItemRepository.findById("missing")).thenReturn(Optional.empty());
 
-        wishlistItemService.delete("item-1");
+        wishlistItemService.delete("item-1", "delete-channel");
 
         verify(wishlistItemRepository).delete(any(WishlistItemEntity.class));
-        assertNotFound(() -> wishlistItemService.delete("missing"));
+        verify(auditService).processAudit(
+                eq(AuditOperationType.DELETE_ITEM),
+                any(WishlistEntity.class),
+                any(WishlistItemEntity.class),
+                isNull(),
+                isNull()
+        );
+        assertThat(item.getUpdatedChannel()).isEqualTo("delete-channel");
+        assertThat(item.getLastUpdatedTimestamp()).isNotNull();
+        assertNotFound(() -> wishlistItemService.delete("missing", "delete-channel"));
     }
 
     private static WishlistEntity wishlist(String id) {
@@ -160,9 +199,9 @@ class WishlistItemServiceImplTest {
                 .build();
     }
 
-    private static WishlistItemRequest itemRequest(String createChannel, String updatedChannel) {
+    private static WishlistItemRequest itemRequest() {
         return new WishlistItemRequest(
-                "product-1", "retail", "SKU-1", "Note", createChannel, updatedChannel
+                "product-1", "retail", "SKU-1", "Note"
         );
     }
 
