@@ -19,6 +19,8 @@ The embedded web server uses port `8080` by default. Wishlist endpoints are avai
 
 ## Wishlist API
 
+All API routes except `/api/wishlists/health` require a signed OAuth2 access token in the `Authorization: Bearer <token>` header. Read routes require the `wishlist.read` scope; create, update, and delete routes require `wishlist.write`. The API validates token signature, issuer, expiration, and the `wishlist-api` audience. Create/update audit channels come from the validated JWT's `client_id` claim (or `azp` for providers such as Keycloak), not from caller-controlled request data.
+
 | Method | Path | Description |
 | --- | --- | --- |
 | `POST` | `/api/wishlists` | Create a wishlist |
@@ -32,11 +34,28 @@ The embedded web server uses port `8080` by default. Wishlist endpoints are avai
 | `PUT` | `/api/wishlists/items/{itemId}` | Update an item |
 | `DELETE` | `/api/wishlists/items/{itemId}` | Delete an item (returns `200` and a success message) |
 
-Every endpoint requires a `clientId` request header. For example, create a wishlist with:
+For local development, start the included Keycloak test identity provider:
 
 ```bash
+docker compose -f docker-compose.local.yml up -d
+```
+
+The local realm imports a client with read/write scopes and the `wishlist-api` audience. These development-only credentials must not be used in production. Start the app in one terminal:
+
+```bash
+./mvnw spring-boot:run -Dspring-boot.run.profiles=local
+```
+
+In another terminal, obtain a token and send a request:
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:8081/realms/wishlist/protocol/openid-connect/token \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  -d 'grant_type=client_credentials' \
+  -d 'client_id=wishlist-local-client' \
+  -d 'client_secret=local-only-client-secret' | jq -r .access_token)
 curl -X POST http://localhost:8080/api/wishlists \
-  -H 'clientId: web' \
+  -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{
     "customerId": "customer-123",
@@ -47,11 +66,10 @@ curl -X POST http://localhost:8080/api/wishlists \
 
 The create response includes the generated `wishlistId` and a `Location` header. Use that ID in the item routes. Item request fields include `itemSourceId`, `itemLOB`, `itemSourceCode`, and `itemNotes`.
 
-The `clientId` header sets the create channel for create APIs and the update channel for update and delete APIs. On create, create and update channels and timestamps are initialized to the same values. For example, delete a wishlist with:
+For a protected read, request a token with `wishlist.read`; for a write, use a token with `wishlist.write`. On create, create and update channels and timestamps are initialized to the same values. The authenticated client ID is recorded as the update channel on updates and deletes. Stop the local identity provider with:
 
 ```bash
-curl -X DELETE 'http://localhost:8080/api/wishlists/{wishlistId}' \
-  -H 'clientId: web'
+docker compose -f docker-compose.local.yml down
 ```
 
 To build a package:
@@ -78,6 +96,8 @@ spring.application.name=springboot-kafka-example
 
 Spring Boot configuration can be overridden with command-line arguments, environment variables, or additional configuration files. For example, set `SERVER_PORT` to change the embedded server port.
 
+Production must set `OAUTH2_ISSUER_URI`, `OAUTH2_JWK_SET_URI`, and `OAUTH2_AUDIENCE` to values for the deployed API and trusted identity provider. The application does not provide production credentials or an identity provider.
+
 Wishlist data is stored in an in-memory H2 database by default and is lost when the application stops. To enable the H2 web console for local development, start the app with the `local` profile:
 
 ```bash
@@ -86,7 +106,7 @@ Wishlist data is stored in an in-memory H2 database by default and is lost when 
 
 Then open `http://localhost:8080/h2-console` and connect with JDBC URL `jdbc:h2:mem:wishlistdb`, username `sa`, and a blank password. The console is disabled outside the local profile; configure a persistent production database before deployment if data must survive restarts.
 
-Kafka audit events are published to and consumed from a configured Kafka broker. Configure a reachable broker with `spring.kafka.bootstrap-servers` before running the application; integration tests use an embedded broker.
+Kafka audit events are published to and consumed from a configured Kafka broker. Configure a reachable broker with `spring.kafka.bootstrap-servers` before running the application; integration tests use an embedded broker. Security integration tests use Spring Security's mock JWT support and do not require Keycloak.
 
 ## Dependencies
 
@@ -95,6 +115,7 @@ Kafka audit events are published to and consumed from a configured Kafka broker.
 - H2 in-memory database
 - Lombok
 - Spring Boot Web MVC starter
+- Spring Security OAuth2 Resource Server
 - Spring Boot Web Services starter
 - Corresponding test starters
 

@@ -8,15 +8,20 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.net.URI;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -26,6 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
+@ActiveProfiles("test")
 @AutoConfigureMockMvc
 @Transactional
 class WishlistControllerIntegrationTests {
@@ -38,7 +44,7 @@ class WishlistControllerIntegrationTests {
 
     @Test
     void exposesHealthEndpoint() throws Exception {
-        mockMvc.perform(get("/api/wishlists/health").header("clientId", "integration-test"))
+        mockMvc.perform(get("/api/wishlists/health"))
                 .andExpect(status().isOk())
                 .andExpect(content().string("Readiness probe received. Service is up and running."));
     }
@@ -46,7 +52,7 @@ class WishlistControllerIntegrationTests {
     @Test
     void rejectsInvalidCreatesAndReturnsNotFoundForMissingResources() throws Exception {
         mockMvc.perform(post("/api/wishlists")
-                        .header("clientId", "integration-test")
+                        .with(jwtRequest("integration-test"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -56,11 +62,11 @@ class WishlistControllerIntegrationTests {
                                 """))
                 .andExpect(status().isBadRequest());
 
-        mockMvc.perform(get("/api/wishlists/missing").header("clientId", "integration-test"))
+        mockMvc.perform(get("/api/wishlists/missing").with(jwtRequest("integration-test")))
                 .andExpect(status().isNotFound());
 
         mockMvc.perform(put("/api/wishlists/missing")
-                        .header("clientId", "integration-test")
+                        .with(jwtRequest("integration-test"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -70,11 +76,11 @@ class WishlistControllerIntegrationTests {
                                 """))
                 .andExpect(status().isNotFound());
 
-        mockMvc.perform(get("/api/wishlists/missing/items").header("clientId", "integration-test"))
+        mockMvc.perform(get("/api/wishlists/missing/items").with(jwtRequest("integration-test")))
                 .andExpect(status().isNotFound());
 
         mockMvc.perform(put("/api/wishlists/items/missing")
-                        .header("clientId", "integration-test")
+                        .with(jwtRequest("integration-test"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -83,20 +89,21 @@ class WishlistControllerIntegrationTests {
                                 """))
                 .andExpect(status().isNotFound());
 
-        mockMvc.perform(get("/api/wishlists/items/missing").header("clientId", "integration-test"))
+        mockMvc.perform(get("/api/wishlists/items/missing").with(jwtRequest("integration-test")))
                 .andExpect(status().isNotFound());
 
-        mockMvc.perform(delete("/api/wishlists/missing").header("clientId", "integration-test"))
+        mockMvc.perform(delete("/api/wishlists/missing").with(jwtRequest("integration-test")))
                 .andExpect(status().isNotFound());
 
-        mockMvc.perform(delete("/api/wishlists/items/missing").header("clientId", "integration-test"))
+        mockMvc.perform(delete("/api/wishlists/items/missing").with(jwtRequest("integration-test")))
                 .andExpect(status().isNotFound());
     }
 
     @Test
-    void initializesAndRefreshesMetadataFromClientIdHeader() throws Exception {
+    void initializesAndRefreshesMetadataFromJwtClientClaims() throws Exception {
         MvcResult wishlistCreateResult = mockMvc.perform(post("/api/wishlists")
-                        .header("clientId", "creation-channel")
+                        .with(jwtRequest("creation-channel"))
+                        .header("clientId", "untrusted-header")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -113,7 +120,7 @@ class WishlistControllerIntegrationTests {
         assertThat(createdWishlist.lastUpdatedTimestamp()).isEqualTo(createdWishlist.createdTimestamp());
 
         mockMvc.perform(put("/api/wishlists/" + createdWishlist.wishlistId())
-                        .header("clientId", "update-channel")
+                        .with(jwtRequest("update-channel"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -124,7 +131,8 @@ class WishlistControllerIntegrationTests {
                 .andExpect(status().isOk());
 
         MvcResult wishlistUpdateResult = mockMvc.perform(put("/api/wishlists/" + createdWishlist.wishlistId())
-                        .header("clientId", "update-channel")
+                        .with(jwtRequest("update-channel"))
+                        .header("clientId", "untrusted-header")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -143,7 +151,8 @@ class WishlistControllerIntegrationTests {
         assertThat(updatedWishlist.lastUpdatedTimestamp()).isNotEqualTo(createdWishlist.lastUpdatedTimestamp());
 
         MvcResult itemCreateResult = mockMvc.perform(post("/api/wishlists/" + createdWishlist.wishlistId() + "/items")
-                        .header("clientId", "item-creation-channel")
+                        .with(keycloakJwtRequest("item-creation-channel"))
+                        .header("clientId", "untrusted-header")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -159,7 +168,7 @@ class WishlistControllerIntegrationTests {
         assertThat(createdItem.lastUpdatedTimestamp()).isEqualTo(createdItem.createdTimestamp());
 
         mockMvc.perform(put("/api/wishlists/items/" + createdItem.itemId())
-                        .header("clientId", "item-update-channel")
+                        .with(jwtRequest("item-update-channel"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -169,7 +178,7 @@ class WishlistControllerIntegrationTests {
                 .andExpect(status().isOk());
 
         MvcResult itemUpdateResult = mockMvc.perform(put("/api/wishlists/items/" + createdItem.itemId())
-                        .header("clientId", "item-update-channel")
+                        .with(jwtRequest("item-update-channel"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -186,52 +195,50 @@ class WishlistControllerIntegrationTests {
         assertThat(updatedItem.createdTimestamp()).isEqualTo(createdItem.createdTimestamp());
         assertThat(updatedItem.lastUpdatedTimestamp()).isNotEqualTo(createdItem.lastUpdatedTimestamp());
         mockMvc.perform(delete("/api/wishlists/items/" + createdItem.itemId())
-                        .header("clientId", "delete-channel"))
+                        .with(jwtRequest("delete-channel")))
                 .andExpect(status().isOk());
         mockMvc.perform(delete("/api/wishlists/" + createdWishlist.wishlistId())
-                        .header("clientId", "delete-channel"))
+                        .with(jwtRequest("delete-channel")))
                 .andExpect(status().isOk());
     }
 
     @Test
-    void requiresClientIdHeaderForEveryEndpoint() throws Exception {
-        mockMvc.perform(get("/api/wishlists/health")).andExpect(status().isBadRequest());
+    void requiresJwtAndScopesForProtectedEndpoints() throws Exception {
+        mockMvc.perform(get("/api/wishlists")).andExpect(status().isUnauthorized());
         mockMvc.perform(post("/api/wishlists")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"customerId":"customer","wishlistName":"Wishlist"}
                                 """))
-                .andExpect(status().isBadRequest());
-        mockMvc.perform(get("/api/wishlists")).andExpect(status().isBadRequest());
-        mockMvc.perform(get("/api/wishlists/missing")).andExpect(status().isBadRequest());
-        mockMvc.perform(put("/api/wishlists/missing")
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/wishlists")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("SCOPE_wishlist.write"))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/wishlists")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("SCOPE_wishlist.read")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"customerId":"customer","wishlistName":"Wishlist"}
                                 """))
-                .andExpect(status().isBadRequest());
-        mockMvc.perform(delete("/api/wishlists/missing")).andExpect(status().isBadRequest());
-        mockMvc.perform(post("/api/wishlists/missing/items")
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/wishlists")
+                        .with(jwt()
+                                .jwt(token -> token.audience(List.of("wishlist-api")))
+                                .authorities(
+                                        new SimpleGrantedAuthority("SCOPE_wishlist.read"),
+                                        new SimpleGrantedAuthority("SCOPE_wishlist.write")
+                                ))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"itemSourceId":"item"}
+                                {"customerId":"customer","wishlistName":"Wishlist"}
                                 """))
-                .andExpect(status().isBadRequest());
-        mockMvc.perform(get("/api/wishlists/missing/items")).andExpect(status().isBadRequest());
-        mockMvc.perform(get("/api/wishlists/items/missing")).andExpect(status().isBadRequest());
-        mockMvc.perform(put("/api/wishlists/items/missing")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"itemNotes":"note"}
-                                """))
-                .andExpect(status().isBadRequest());
-        mockMvc.perform(delete("/api/wishlists/items/missing")).andExpect(status().isBadRequest());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
     void performsCrudForWishlistAndItems() throws Exception {
         String wishlistLocation = mockMvc.perform(post("/api/wishlists")
-                        .header("clientId", "integration-test")
+                        .with(jwtRequest("integration-test"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -248,25 +255,25 @@ class WishlistControllerIntegrationTests {
         String wishlistPath = URI.create(wishlistLocation).getPath();
 
         mockMvc.perform(post(wishlistPath + "/items")
-                        .header("clientId", " ")
+                        .with(jwtRequest(" "))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
                                   "itemSourceId": "invalid-item"
                                 }
                                 """))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isUnauthorized());
 
-        mockMvc.perform(get(wishlistPath).header("clientId", "integration-test"))
+        mockMvc.perform(get(wishlistPath).with(jwtRequest("integration-test")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.wishlistName").value("Weekend plans"));
 
-        mockMvc.perform(get(wishlistPath + "/items").header("clientId", "integration-test"))
+        mockMvc.perform(get(wishlistPath + "/items").with(jwtRequest("integration-test")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isEmpty());
 
         mockMvc.perform(put(wishlistPath)
-                        .header("clientId", "integration-test")
+                        .with(jwtRequest("integration-test"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -278,13 +285,13 @@ class WishlistControllerIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.wishlistName").value("Updated plans"));
 
-        mockMvc.perform(get("/api/wishlists").header("clientId", "integration-test"))
+        mockMvc.perform(get("/api/wishlists").with(jwtRequest("integration-test")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray())
                 .andExpect(jsonPath("$[*].wishlistName", hasItem("Updated plans")));
 
         String itemLocation = mockMvc.perform(post(wishlistPath + "/items")
-                        .header("clientId", "integration-test")
+                        .with(jwtRequest("integration-test"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -303,16 +310,16 @@ class WishlistControllerIntegrationTests {
         String itemId = itemPath.substring(itemPath.lastIndexOf('/') + 1);
         String itemResourcePath = "/api/wishlists/items/" + itemId;
 
-        mockMvc.perform(get(wishlistPath + "/items").header("clientId", "integration-test"))
+        mockMvc.perform(get(wishlistPath + "/items").with(jwtRequest("integration-test")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].itemSourceId").value("integration-item"));
 
-        mockMvc.perform(get(itemResourcePath).header("clientId", "integration-test"))
+        mockMvc.perform(get(itemResourcePath).with(jwtRequest("integration-test")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.itemNotes").value("Book ahead"));
 
         mockMvc.perform(put(itemResourcePath)
-                        .header("clientId", "integration-test")
+                        .with(jwtRequest("integration-test"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -325,16 +332,30 @@ class WishlistControllerIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.itemNotes").value("Updated notes"));
 
-        mockMvc.perform(delete(itemResourcePath).header("clientId", "integration-test"))
+        mockMvc.perform(delete(itemResourcePath).with(jwtRequest("integration-test")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("Wishlist item deleted successfully"));
-        mockMvc.perform(get(itemResourcePath).header("clientId", "integration-test"))
+        mockMvc.perform(get(itemResourcePath).with(jwtRequest("integration-test")))
                 .andExpect(status().isNotFound());
 
-        mockMvc.perform(delete(wishlistPath).header("clientId", "integration-test"))
+        mockMvc.perform(delete(wishlistPath).with(jwtRequest("integration-test")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("Wishlist deleted successfully"));
-        mockMvc.perform(get(wishlistPath).header("clientId", "integration-test"))
+        mockMvc.perform(get(wishlistPath).with(jwtRequest("integration-test")))
                 .andExpect(status().isNotFound());
+    }
+
+    private static RequestPostProcessor jwtRequest(String clientId) {
+        return jwt().jwt(token -> token
+                .claim("client_id", clientId)
+                .claim("scope", "wishlist.read wishlist.write")
+                .audience(List.of("wishlist-api")));
+    }
+
+    private static RequestPostProcessor keycloakJwtRequest(String clientId) {
+        return jwt().jwt(token -> token
+                .claim("azp", clientId)
+                .claim("scope", "wishlist.read wishlist.write")
+                .audience(List.of("wishlist-api")));
     }
 }

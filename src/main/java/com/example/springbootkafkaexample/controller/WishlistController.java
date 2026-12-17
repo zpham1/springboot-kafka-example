@@ -9,13 +9,14 @@ import com.example.springbootkafkaexample.service.WishlistItemService;
 import com.example.springbootkafkaexample.service.WishlistService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
@@ -37,18 +38,16 @@ public class WishlistController {
     }
 
     @GetMapping("/health")
-    public String health(@RequestHeader("clientId") String clientId) {
-        requireClientId(clientId);
+    public String health() {
         return "Readiness probe received. Service is up and running.";
     }
 
     @PostMapping
     public ResponseEntity<WishlistResponse> createWishlist(
-            @RequestHeader("clientId") String clientId,
+            @AuthenticationPrincipal Jwt jwt,
             @RequestBody WishlistRequest request
     ) {
-        requireClientId(clientId);
-        WishlistResponse wishlist = wishlistService.create(request, clientId);
+        WishlistResponse wishlist = wishlistService.create(request, clientId(jwt));
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{wishlistId}")
                 .buildAndExpand(wishlist.wishlistId())
@@ -57,48 +56,44 @@ public class WishlistController {
     }
 
     @GetMapping
-    public List<WishlistResponse> getWishlists(@RequestHeader("clientId") String clientId) {
-        requireClientId(clientId);
+    public List<WishlistResponse> getWishlists() {
         return wishlistService.getAll();
     }
 
     @GetMapping("/{wishlistId}")
     public WishlistResponse getWishlist(
             @PathVariable String wishlistId,
-            @RequestHeader("clientId") String clientId
+            @AuthenticationPrincipal Jwt jwt
     ) {
-        requireClientId(clientId);
+        clientId(jwt);
         return wishlistService.getById(wishlistId);
     }
 
     @PutMapping("/{wishlistId}")
     public WishlistResponse updateWishlist(
             @PathVariable String wishlistId,
-            @RequestHeader("clientId") String clientId,
+            @AuthenticationPrincipal Jwt jwt,
             @RequestBody WishlistRequest request
     ) {
-        requireClientId(clientId);
-        return wishlistService.update(wishlistId, request, clientId);
+        return wishlistService.update(wishlistId, request, clientId(jwt));
     }
 
     @DeleteMapping("/{wishlistId}")
     public ResponseEntity<MessageResponse> deleteWishlist(
             @PathVariable String wishlistId,
-            @RequestHeader("clientId") String clientId
+            @AuthenticationPrincipal Jwt jwt
     ) {
-        requireClientId(clientId);
-        wishlistService.delete(wishlistId, clientId);
+        wishlistService.delete(wishlistId, clientId(jwt));
         return ResponseEntity.ok(new MessageResponse("Wishlist deleted successfully"));
     }
 
     @PostMapping("/{wishlistId}/items")
     public ResponseEntity<WishlistItemResponse> createWishlistItem(
             @PathVariable String wishlistId,
-            @RequestHeader("clientId") String clientId,
+            @AuthenticationPrincipal Jwt jwt,
             @RequestBody WishlistItemRequest request
     ) {
-        requireClientId(clientId);
-        WishlistItemResponse item = wishlistItemService.create(wishlistId, request, clientId);
+        WishlistItemResponse item = wishlistItemService.create(wishlistId, request, clientId(jwt));
         URI location = ServletUriComponentsBuilder.fromCurrentContextPath()
                 .path("/api/wishlists/items/{itemId}")
                 .buildAndExpand(item.itemId())
@@ -108,45 +103,44 @@ public class WishlistController {
 
     @GetMapping("/{wishlistId}/items")
     public List<WishlistItemResponse> getWishlistItems(
-            @PathVariable String wishlistId,
-            @RequestHeader("clientId") String clientId
+            @PathVariable String wishlistId
     ) {
-        requireClientId(clientId);
         return wishlistItemService.getAll(wishlistId);
     }
 
     @GetMapping("/items/{itemId}")
     public WishlistItemResponse getWishlistItem(
-            @PathVariable String itemId,
-            @RequestHeader("clientId") String clientId
+            @PathVariable String itemId
     ) {
-        requireClientId(clientId);
         return wishlistItemService.getById(itemId);
     }
 
     @PutMapping("/items/{itemId}")
     public WishlistItemResponse updateWishlistItem(
             @PathVariable String itemId,
-            @RequestHeader("clientId") String clientId,
+            @AuthenticationPrincipal Jwt jwt,
             @RequestBody WishlistItemRequest request
     ) {
-        requireClientId(clientId);
-        return wishlistItemService.update(itemId, request, clientId);
+        return wishlistItemService.update(itemId, request, clientId(jwt));
     }
 
     @DeleteMapping("/items/{itemId}")
     public ResponseEntity<MessageResponse> deleteWishlistItem(
             @PathVariable String itemId,
-            @RequestHeader("clientId") String clientId
+            @AuthenticationPrincipal Jwt jwt
     ) {
-        requireClientId(clientId);
-        wishlistItemService.delete(itemId, clientId);
+        wishlistItemService.delete(itemId, clientId(jwt));
         return ResponseEntity.ok(new MessageResponse("Wishlist item deleted successfully"));
     }
 
-    private static void requireClientId(String clientId) {
+    private static String clientId(Jwt jwt) {
+        String clientId = jwt.getClaimAsString("client_id");
         if (clientId == null || clientId.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "clientId must not be blank");
+            clientId = jwt.getClaimAsString("azp");
         }
+        if (clientId == null || clientId.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "JWT must contain client_id or azp");
+        }
+        return clientId;
     }
 }
