@@ -14,6 +14,7 @@ import java.sql.Timestamp;
 @Table(schema = "wishlist_owner")
 public class WishlistItemAuditTrailEntity {
     @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "wishlist_item_aud_id", unique = true, nullable = false)
     private Integer wishlistItemAuditId;
 
@@ -32,13 +33,13 @@ public class WishlistItemAuditTrailEntity {
     @Column(name = "updt_type_nm", nullable = false)
     private String operationType;
 
-    @Column(name = "chng_val_tx")
+    @Column(name = "chng_val_tx", columnDefinition = "TEXT")
     private String changeValTx;
 
-    @Column(name = "crnt_wishlist_list_tx")
+    @Column(name = "crnt_wishlist_list_tx", columnDefinition = "TEXT")
     private String currentWishlistListTx;
 
-    @Column(name = "prev_wishlist_list_tx")
+    @Column(name = "prev_wishlist_list_tx", columnDefinition = "TEXT")
     private String previousWishlistListTx;
 
     @Column(name = "creat_ts", nullable = false)

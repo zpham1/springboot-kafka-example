@@ -108,10 +108,8 @@ class RepositoryIntegrationTests {
     @Test
     void auditTrailRepositoryFindsMaximumIdAndWishlistRecord() {
         Integer previousMax = wishlistAuditTrailRepository.getMaxWishlistAuditId();
-        int auditId = previousMax == null ? 1 : previousMax + 1;
         String wishlistId = UUID.randomUUID().toString();
-        wishlistAuditTrailRepository.saveAndFlush(WishlistItemAuditTrailEntity.builder()
-                .wishlistItemAuditId(auditId)
+        WishlistItemAuditTrailEntity savedAudit = wishlistAuditTrailRepository.saveAndFlush(WishlistItemAuditTrailEntity.builder()
                 .channelId("web")
                 .customerId("customer-1")
                 .wishlistId(wishlistId)
@@ -119,10 +117,12 @@ class RepositoryIntegrationTests {
                 .createdTimestamp(Timestamp.from(Instant.now()))
                 .build());
 
-        assertThat(wishlistAuditTrailRepository.getMaxWishlistAuditId()).isEqualTo(auditId);
+        assertThat(savedAudit.getWishlistItemAuditId()).isNotNull();
+        assertThat(wishlistAuditTrailRepository.getMaxWishlistAuditId())
+                .isGreaterThan(previousMax == null ? 0 : previousMax);
         assertThat(wishlistAuditTrailRepository.findWishlistAuditTrailEntityByWishlistId(wishlistId))
                 .satisfies(audit -> {
-                    assertThat(audit.getWishlistItemAuditId()).isEqualTo(auditId);
+                    assertThat(audit.getWishlistItemAuditId()).isEqualTo(savedAudit.getWishlistItemAuditId());
                     assertThat(audit.getOperationType()).isEqualTo("CREATE");
                 });
     }

@@ -1,5 +1,7 @@
 package com.example.springbootkafkaexample.service;
 
+import com.example.springbootkafkaexample.audit.service.AuditService;
+import com.example.springbootkafkaexample.audit.model.AuditOperationType;
 import com.example.springbootkafkaexample.contract.WishlistRequest;
 import com.example.springbootkafkaexample.contract.WishlistResponse;
 import com.example.springbootkafkaexample.entity.WishlistEntity;
@@ -21,6 +23,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -29,6 +33,9 @@ class WishlistServiceImplTest {
 
     @Mock
     private WishlistRepository wishlistRepository;
+
+    @Mock
+    private AuditService auditService;
 
     @InjectMocks
     private WishlistServiceImpl wishlistService;
@@ -55,6 +62,9 @@ class WishlistServiceImplTest {
         assertThat(response.createdTimestamp()).isNotNull();
         assertThat(response.lastUpdatedTimestamp()).isNull();
         assertThat(response.items()).isEmpty();
+        verify(auditService).processAudit(
+                eq(AuditOperationType.CREATE_WISHLIST), any(WishlistEntity.class), isNull(), isNull(), isNull()
+        );
     }
 
     @Test
@@ -114,6 +124,13 @@ class WishlistServiceImplTest {
         assertThat(response.wishlistStatus()).isEqualTo("INACTIVE");
         assertThat(response.updatedChannel()).isEqualTo("postman");
         assertThat(response.lastUpdatedTimestamp()).isNotNull();
+        verify(auditService).processAudit(
+                eq(AuditOperationType.UPDATE_WISHLIST),
+                any(WishlistEntity.class),
+                isNull(),
+                any(WishlistEntity.class),
+                isNull()
+        );
     }
 
     @Test
@@ -142,6 +159,9 @@ class WishlistServiceImplTest {
         wishlistService.delete("wishlist-1");
 
         verify(wishlistRepository).delete(any(WishlistEntity.class));
+        verify(auditService).processAudit(
+                eq(AuditOperationType.DELETE_WISHLIST), any(WishlistEntity.class), isNull(), isNull(), isNull()
+        );
         assertThatThrownBy(() -> wishlistService.delete("missing"))
                 .isInstanceOf(ResponseStatusException.class)
                 .extracting(exception -> ((ResponseStatusException) exception).getStatusCode())
