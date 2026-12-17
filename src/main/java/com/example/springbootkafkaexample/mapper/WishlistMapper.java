@@ -26,9 +26,9 @@ public final class WishlistMapper {
                 .wishlistRemarks(request.wishlistRemarks())
                 .wishlistStatus(request.wishlistStatus())
                 .createChannel(request.createChannel())
-                .updatedChannel(request.updatedChannel())
+                .updatedChannel(request.createChannel())
                 .createdTimestamp(Timestamp.from(now))
-                .lastUpdatedTimestamp(request.updatedChannel() == null ? null : Timestamp.from(now))
+                .lastUpdatedTimestamp(Timestamp.from(now))
                 .build();
     }
 
@@ -53,9 +53,9 @@ public final class WishlistMapper {
                 .itemSourceCode(request.itemSourceCode())
                 .itemNotes(request.itemNotes())
                 .createChannel(request.createChannel())
-                .updatedChannel(request.updatedChannel())
+                .updatedChannel(request.createChannel())
                 .createdTimestamp(Timestamp.from(now))
-                .lastUpdatedTimestamp(request.updatedChannel() == null ? null : Timestamp.from(now))
+                .lastUpdatedTimestamp(Timestamp.from(now))
                 .build();
     }
 

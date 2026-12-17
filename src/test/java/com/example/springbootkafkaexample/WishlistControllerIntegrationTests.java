@@ -1,5 +1,7 @@
 package com.example.springbootkafkaexample;
 
+import com.example.springbootkafkaexample.contract.WishlistItemResponse;
+import com.example.springbootkafkaexample.contract.WishlistResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -7,10 +9,13 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.net.URI;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -27,6 +32,9 @@ class WishlistControllerIntegrationTests {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private JsonMapper jsonMapper;
 
     @Test
     void exposesHealthEndpoint() throws Exception {
@@ -83,6 +91,98 @@ class WishlistControllerIntegrationTests {
 
         mockMvc.perform(delete("/api/wishlists/items/missing"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void initializesAndRefreshesCreateAndUpdateMetadata() throws Exception {
+        MvcResult wishlistCreateResult = mockMvc.perform(post("/api/wishlists")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerId": "metadata-customer",
+                                  "wishlistName": "Metadata wishlist",
+                                  "createChannel": "creation-channel"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        WishlistResponse createdWishlist =
+                jsonMapper.readValue(wishlistCreateResult.getResponse().getContentAsString(), WishlistResponse.class);
+
+        assertThat(createdWishlist.updatedChannel()).isEqualTo(createdWishlist.createChannel());
+        assertThat(createdWishlist.lastUpdatedTimestamp()).isEqualTo(createdWishlist.createdTimestamp());
+
+        mockMvc.perform(put("/api/wishlists/" + createdWishlist.wishlistId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerId": "metadata-customer",
+                                  "wishlistName": "Missing update channel"
+                                }
+                                """))
+                .andExpect(status().isBadRequest());
+
+        MvcResult wishlistUpdateResult = mockMvc.perform(put("/api/wishlists/" + createdWishlist.wishlistId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerId": "metadata-customer",
+                                  "wishlistName": "Updated metadata wishlist",
+                                  "updatedChannel": "update-channel"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn();
+        WishlistResponse updatedWishlist =
+                jsonMapper.readValue(wishlistUpdateResult.getResponse().getContentAsString(), WishlistResponse.class);
+
+        assertThat(updatedWishlist.createChannel()).isEqualTo("creation-channel");
+        assertThat(updatedWishlist.updatedChannel()).isEqualTo("update-channel");
+        assertThat(updatedWishlist.createdTimestamp()).isEqualTo(createdWishlist.createdTimestamp());
+        assertThat(updatedWishlist.lastUpdatedTimestamp()).isNotEqualTo(createdWishlist.lastUpdatedTimestamp());
+
+        MvcResult itemCreateResult = mockMvc.perform(post("/api/wishlists/" + createdWishlist.wishlistId() + "/items")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "itemSourceId": "metadata-product",
+                                  "createChannel": "item-creation-channel"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        WishlistItemResponse createdItem =
+                jsonMapper.readValue(itemCreateResult.getResponse().getContentAsString(), WishlistItemResponse.class);
+
+        assertThat(createdItem.updatedChannel()).isEqualTo(createdItem.createChannel());
+        assertThat(createdItem.lastUpdatedTimestamp()).isEqualTo(createdItem.createdTimestamp());
+
+        mockMvc.perform(put("/api/wishlists/items/" + createdItem.itemId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "itemNotes": "Missing update channel"
+                                }
+                                """))
+                .andExpect(status().isBadRequest());
+
+        MvcResult itemUpdateResult = mockMvc.perform(put("/api/wishlists/items/" + createdItem.itemId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "itemNotes": "Updated metadata item",
+                                  "updatedChannel": "item-update-channel"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn();
+        WishlistItemResponse updatedItem =
+                jsonMapper.readValue(itemUpdateResult.getResponse().getContentAsString(), WishlistItemResponse.class);
+
+        assertThat(updatedItem.createChannel()).isEqualTo("item-creation-channel");
+        assertThat(updatedItem.updatedChannel()).isEqualTo("item-update-channel");
+        assertThat(updatedItem.createdTimestamp()).isEqualTo(createdItem.createdTimestamp());
+        assertThat(updatedItem.lastUpdatedTimestamp()).isNotEqualTo(createdItem.lastUpdatedTimestamp());
     }
 
     @Test

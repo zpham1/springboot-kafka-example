@@ -57,6 +57,7 @@ public class WishlistServiceImpl implements WishlistService {
     public WishlistResponse update(String wishlistId, WishlistRequest request) {
         requireText(request.customerId(), "customerId");
         requireText(request.wishlistName(), "wishlistName");
+        requireText(request.updatedChannel(), "updatedChannel");
 
         WishlistEntity wishlist = findWishlist(wishlistId);
         WishlistEntity previousWishlist = WishlistMapper.copyEntity(wishlist);

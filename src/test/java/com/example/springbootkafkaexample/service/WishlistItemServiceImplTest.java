@@ -63,8 +63,9 @@ class WishlistItemServiceImplTest {
         assertThat(response.itemSourceCode()).isEqualTo("SKU-1");
         assertThat(response.itemNotes()).isEqualTo("Note");
         assertThat(response.createChannel()).isEqualTo("web");
+        assertThat(response.updatedChannel()).isEqualTo(response.createChannel());
         assertThat(response.createdTimestamp()).isNotNull();
-        assertThat(response.lastUpdatedTimestamp()).isNull();
+        assertThat(response.lastUpdatedTimestamp()).isEqualTo(response.createdTimestamp());
         assertThat(wishlist.getItems()).hasSize(1);
         verify(auditService).processAudit(
                 eq(AuditOperationType.ADD_ITEM),
@@ -129,7 +130,9 @@ class WishlistItemServiceImplTest {
         assertThat(response.itemSourceCode()).isEqualTo("SKU-2");
         assertThat(response.itemNotes()).isEqualTo("Updated note");
         assertThat(response.updatedChannel()).isEqualTo("postman");
+        assertThat(response.updatedChannel()).isNotEqualTo(item.getCreateChannel());
         assertThat(response.lastUpdatedTimestamp()).isNotNull();
+        assertThat(response.lastUpdatedTimestamp()).isNotEqualTo(item.getCreatedTimestamp().toInstant());
         verify(auditService).processAudit(
                 eq(AuditOperationType.UPDATE_ITEM),
                 any(WishlistEntity.class),
@@ -144,6 +147,11 @@ class WishlistItemServiceImplTest {
         when(wishlistItemRepository.findById("missing")).thenReturn(Optional.empty());
 
         assertNotFound(() -> wishlistItemService.update("missing", itemRequest(null, "postman")));
+    }
+
+    @Test
+    void updateRequiresUpdatedChannel() {
+        assertBadRequest(() -> wishlistItemService.update("item-1", itemRequest(null, null)));
     }
 
     @Test

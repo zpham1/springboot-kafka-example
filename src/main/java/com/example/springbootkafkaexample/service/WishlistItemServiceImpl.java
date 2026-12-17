@@ -70,6 +70,7 @@ public class WishlistItemServiceImpl implements WishlistItemService {
 
     @Override
     public WishlistItemResponse update(String itemId, WishlistItemRequest request) {
+        requireText(request.updatedChannel(), "updatedChannel");
         WishlistItemEntity item = findItem(itemId);
         WishlistEntity previousWishlist = WishlistMapper.copyEntity(item.getWishlist());
         WishlistItemEntity previousItem = WishlistMapper.copyEntity(item, previousWishlist);

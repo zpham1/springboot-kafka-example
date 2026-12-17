@@ -59,8 +59,9 @@ class WishlistServiceImplTest {
         assertThat(response.wishlistRemarks()).isEqualTo("Remarks");
         assertThat(response.wishlistStatus()).isEqualTo("ACTIVE");
         assertThat(response.createChannel()).isEqualTo("web");
+        assertThat(response.updatedChannel()).isEqualTo(response.createChannel());
         assertThat(response.createdTimestamp()).isNotNull();
-        assertThat(response.lastUpdatedTimestamp()).isNull();
+        assertThat(response.lastUpdatedTimestamp()).isEqualTo(response.createdTimestamp());
         assertThat(response.items()).isEmpty();
         verify(auditService).processAudit(
                 eq(AuditOperationType.CREATE_WISHLIST), any(WishlistEntity.class), isNull(), isNull(), isNull()
@@ -123,7 +124,9 @@ class WishlistServiceImplTest {
         assertThat(response.wishlistRemarks()).isEqualTo("New remarks");
         assertThat(response.wishlistStatus()).isEqualTo("INACTIVE");
         assertThat(response.updatedChannel()).isEqualTo("postman");
+        assertThat(response.updatedChannel()).isNotEqualTo(wishlist.getCreateChannel());
         assertThat(response.lastUpdatedTimestamp()).isNotNull();
+        assertThat(response.lastUpdatedTimestamp()).isNotEqualTo(wishlist.getCreatedTimestamp().toInstant());
         verify(auditService).processAudit(
                 eq(AuditOperationType.UPDATE_WISHLIST),
                 any(WishlistEntity.class),
@@ -141,10 +144,14 @@ class WishlistServiceImplTest {
         WishlistRequest blankName = new WishlistRequest("customer", " ", null, null, null, null, null, null);
         assertBadRequest(() -> wishlistService.update("wishlist-1", blankName));
 
+        WishlistRequest missingUpdatedChannel =
+                new WishlistRequest("customer", "name", null, null, null, null, null, null);
+        assertBadRequest(() -> wishlistService.update("wishlist-1", missingUpdatedChannel));
+
         when(wishlistRepository.findByWishlistId("missing")).thenReturn(null);
         assertThatThrownBy(() -> wishlistService.update(
                 "missing",
-                new WishlistRequest("customer", "name", null, null, null, null, null, null)
+                new WishlistRequest("customer", "name", null, null, null, null, null, "test")
         )).isInstanceOf(ResponseStatusException.class)
                 .extracting(exception -> ((ResponseStatusException) exception).getStatusCode())
                 .isEqualTo(HttpStatus.NOT_FOUND);
