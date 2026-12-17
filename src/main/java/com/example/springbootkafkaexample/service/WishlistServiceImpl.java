@@ -28,12 +28,12 @@ public class WishlistServiceImpl implements WishlistService {
     }
 
     @Override
-    public WishlistResponse create(WishlistRequest request) {
+    public WishlistResponse create(WishlistRequest request, String clientId) {
         requireText(request.customerId(), "customerId");
         requireText(request.wishlistName(), "wishlistName");
-        requireText(request.createChannel(), "createChannel");
+        requireText(clientId, "clientId");
 
-        WishlistEntity wishlist = WishlistMapper.toEntity(request);
+        WishlistEntity wishlist = WishlistMapper.toEntity(request, clientId);
         WishlistEntity savedWishlist = wishlistRepository.save(wishlist);
         auditService.processAudit(AuditOperationType.CREATE_WISHLIST, savedWishlist, null, null, null);
         return WishlistDtoMapper.toResponse(savedWishlist);
@@ -54,14 +54,14 @@ public class WishlistServiceImpl implements WishlistService {
     }
 
     @Override
-    public WishlistResponse update(String wishlistId, WishlistRequest request) {
+    public WishlistResponse update(String wishlistId, WishlistRequest request, String clientId) {
         requireText(request.customerId(), "customerId");
         requireText(request.wishlistName(), "wishlistName");
-        requireText(request.updatedChannel(), "updatedChannel");
+        requireText(clientId, "clientId");
 
         WishlistEntity wishlist = findWishlist(wishlistId);
         WishlistEntity previousWishlist = WishlistMapper.copyEntity(wishlist);
-        WishlistMapper.updateEntity(wishlist, request);
+        WishlistMapper.updateEntity(wishlist, request, clientId);
 
         WishlistEntity savedWishlist = wishlistRepository.save(wishlist);
         auditService.processAudit(
@@ -71,8 +71,10 @@ public class WishlistServiceImpl implements WishlistService {
     }
 
     @Override
-    public void delete(String wishlistId) {
+    public void delete(String wishlistId, String clientId) {
+        requireText(clientId, "clientId");
         WishlistEntity wishlist = findWishlist(wishlistId);
+        WishlistMapper.markDeleted(wishlist, clientId);
         wishlistRepository.delete(wishlist);
         auditService.processAudit(AuditOperationType.DELETE_WISHLIST, wishlist, null, null, null);
     }

@@ -15,7 +15,7 @@ public final class WishlistMapper {
     private WishlistMapper() {
     }
 
-    public static WishlistEntity toEntity(WishlistRequest request) {
+    public static WishlistEntity toEntity(WishlistRequest request, String clientId) {
         Instant now = Instant.now();
         return WishlistEntity.builder()
                 .wishlistId(UUID.randomUUID().toString())
@@ -25,25 +25,29 @@ public final class WishlistMapper {
                 .agentRemarks(request.agentRemarks())
                 .wishlistRemarks(request.wishlistRemarks())
                 .wishlistStatus(request.wishlistStatus())
-                .createChannel(request.createChannel())
-                .updatedChannel(request.createChannel())
+                .createChannel(clientId)
+                .updatedChannel(clientId)
                 .createdTimestamp(Timestamp.from(now))
                 .lastUpdatedTimestamp(Timestamp.from(now))
                 .build();
     }
 
-    public static void updateEntity(WishlistEntity wishlist, WishlistRequest request) {
+    public static void updateEntity(WishlistEntity wishlist, WishlistRequest request, String clientId) {
         wishlist.setCustomerId(request.customerId());
         wishlist.setWishlistName(request.wishlistName());
         wishlist.setWishlistDescription(request.wishlistDescription());
         wishlist.setAgentRemarks(request.agentRemarks());
         wishlist.setWishlistRemarks(request.wishlistRemarks());
         wishlist.setWishlistStatus(request.wishlistStatus());
-        wishlist.setUpdatedChannel(request.updatedChannel());
+        wishlist.setUpdatedChannel(clientId);
         wishlist.setLastUpdatedTimestamp(Timestamp.from(Instant.now()));
     }
 
-    public static WishlistItemEntity toEntity(WishlistEntity wishlist, WishlistItemRequest request) {
+    public static WishlistItemEntity toEntity(
+            WishlistEntity wishlist,
+            WishlistItemRequest request,
+            String clientId
+    ) {
         Instant now = Instant.now();
         return WishlistItemEntity.builder()
                 .itemId(UUID.randomUUID().toString())
@@ -52,19 +56,29 @@ public final class WishlistMapper {
                 .itemLOB(request.itemLOB())
                 .itemSourceCode(request.itemSourceCode())
                 .itemNotes(request.itemNotes())
-                .createChannel(request.createChannel())
-                .updatedChannel(request.createChannel())
+                .createChannel(clientId)
+                .updatedChannel(clientId)
                 .createdTimestamp(Timestamp.from(now))
                 .lastUpdatedTimestamp(Timestamp.from(now))
                 .build();
     }
 
-    public static void updateEntity(WishlistItemEntity item, WishlistItemRequest request) {
+    public static void updateEntity(WishlistItemEntity item, WishlistItemRequest request, String clientId) {
         item.setItemSourceId(request.itemSourceId());
         item.setItemLOB(request.itemLOB());
         item.setItemSourceCode(request.itemSourceCode());
         item.setItemNotes(request.itemNotes());
-        item.setUpdatedChannel(request.updatedChannel());
+        item.setUpdatedChannel(clientId);
+        item.setLastUpdatedTimestamp(Timestamp.from(Instant.now()));
+    }
+
+    public static void markDeleted(WishlistEntity wishlist, String updatedChannel) {
+        wishlist.setUpdatedChannel(updatedChannel);
+        wishlist.setLastUpdatedTimestamp(Timestamp.from(Instant.now()));
+    }
+
+    public static void markDeleted(WishlistItemEntity item, String updatedChannel) {
+        item.setUpdatedChannel(updatedChannel);
         item.setLastUpdatedTimestamp(Timestamp.from(Instant.now()));
     }
 

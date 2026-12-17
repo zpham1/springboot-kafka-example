@@ -54,7 +54,7 @@ class WishlistItemServiceImplTest {
         when(wishlistItemRepository.save(any(WishlistItemEntity.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        WishlistItemResponse response = wishlistItemService.create("wishlist-1", itemRequest("web", null));
+        WishlistItemResponse response = wishlistItemService.create("wishlist-1", itemRequest(), "web");
 
         assertThat(UUID.fromString(response.itemId())).isNotNull();
         assertThat(response.wishlistId()).isEqualTo("wishlist-1");
@@ -77,12 +77,12 @@ class WishlistItemServiceImplTest {
     }
 
     @Test
-    void rejectsMissingWishlistOrCreateChannel() {
+    void rejectsMissingWishlistOrClientId() {
         when(wishlistRepository.findByWishlistId("missing")).thenReturn(null);
-        assertNotFound(() -> wishlistItemService.create("missing", itemRequest("web", null)));
+        assertNotFound(() -> wishlistItemService.create("missing", itemRequest(), "web"));
 
         when(wishlistRepository.findByWishlistId("wishlist-1")).thenReturn(wishlist("wishlist-1"));
-        assertBadRequest(() -> wishlistItemService.create("wishlist-1", itemRequest(" ", null)));
+        assertBadRequest(() -> wishlistItemService.create("wishlist-1", itemRequest(), " "));
     }
 
     @Test
@@ -120,10 +120,10 @@ class WishlistItemServiceImplTest {
         when(wishlistItemRepository.save(any(WishlistItemEntity.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         WishlistItemRequest request = new WishlistItemRequest(
-                "product-2", "travel", "SKU-2", "Updated note", null, "postman"
+                "product-2", "travel", "SKU-2", "Updated note"
         );
 
-        WishlistItemResponse response = wishlistItemService.update("item-1", request);
+        WishlistItemResponse response = wishlistItemService.update("item-1", request, "postman");
 
         assertThat(response.itemSourceId()).isEqualTo("product-2");
         assertThat(response.itemLOB()).isEqualTo("travel");
@@ -146,21 +146,22 @@ class WishlistItemServiceImplTest {
     void updateReturnsNotFoundWhenItemIsMissing() {
         when(wishlistItemRepository.findById("missing")).thenReturn(Optional.empty());
 
-        assertNotFound(() -> wishlistItemService.update("missing", itemRequest(null, "postman")));
+        assertNotFound(() -> wishlistItemService.update("missing", itemRequest(), "postman"));
     }
 
     @Test
-    void updateRequiresUpdatedChannel() {
-        assertBadRequest(() -> wishlistItemService.update("item-1", itemRequest(null, null)));
+    void updateRequiresClientId() {
+        assertBadRequest(() -> wishlistItemService.update("item-1", itemRequest(), " "));
     }
 
     @Test
     void deletesItemAndRejectsMissingItem() {
-        when(wishlistItemRepository.findById("item-1"))
-                .thenReturn(Optional.of(item("item-1", wishlist("wishlist-1"))));
+        assertBadRequest(() -> wishlistItemService.delete("item-1", " "));
+        WishlistItemEntity item = item("item-1", wishlist("wishlist-1"));
+        when(wishlistItemRepository.findById("item-1")).thenReturn(Optional.of(item));
         when(wishlistItemRepository.findById("missing")).thenReturn(Optional.empty());
 
-        wishlistItemService.delete("item-1");
+        wishlistItemService.delete("item-1", "delete-channel");
 
         verify(wishlistItemRepository).delete(any(WishlistItemEntity.class));
         verify(auditService).processAudit(
@@ -170,7 +171,9 @@ class WishlistItemServiceImplTest {
                 isNull(),
                 isNull()
         );
-        assertNotFound(() -> wishlistItemService.delete("missing"));
+        assertThat(item.getUpdatedChannel()).isEqualTo("delete-channel");
+        assertThat(item.getLastUpdatedTimestamp()).isNotNull();
+        assertNotFound(() -> wishlistItemService.delete("missing", "delete-channel"));
     }
 
     private static WishlistEntity wishlist(String id) {
@@ -196,9 +199,9 @@ class WishlistItemServiceImplTest {
                 .build();
     }
 
-    private static WishlistItemRequest itemRequest(String createChannel, String updatedChannel) {
+    private static WishlistItemRequest itemRequest() {
         return new WishlistItemRequest(
-                "product-1", "retail", "SKU-1", "Note", createChannel, updatedChannel
+                "product-1", "retail", "SKU-1", "Note"
         );
     }
 

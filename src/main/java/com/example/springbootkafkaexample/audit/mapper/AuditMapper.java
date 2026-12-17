@@ -116,11 +116,18 @@ public class AuditMapper {
                 .changeValTx(audit.getChangeTx())
                 .currentWishlistListTx(audit.getCurrentWishlistListTx())
                 .previousWishlistListTx(audit.getPreviousWishlistListTx())
-                .createdTimestamp(toTimestamp(audit.getAuditTimestamp() != null
-                        ? audit.getAuditTimestamp()
-                        : audit.getCreateTimestamp()))
+                .createdTimestamp(toTimestamp(isCreateOperation(audit.getOperation())
+                        ? audit.getLastUpdatedTimestamp()
+                        : audit.getAuditTimestamp() != null
+                                ? audit.getAuditTimestamp()
+                                : audit.getCreateTimestamp()))
                 .lastUpdatedTimestamp(toTimestamp(audit.getLastUpdatedTimestamp()))
                 .build();
+    }
+
+    private static boolean isCreateOperation(String operation) {
+        return AuditOperationType.CREATE_WISHLIST.name().equals(operation)
+                || AuditOperationType.ADD_ITEM.name().equals(operation);
     }
 
     public static WishlistEntity toWishlistEntity(WishlistAudit audit) {
